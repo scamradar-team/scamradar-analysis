@@ -21,6 +21,10 @@ ScamRadar Analysis es un microservicio desarrollado en Python para gestionar cas
 ├── requirements.txt
 ├── app/
 │   ├── __init__.py
+│   ├── analysis/
+│   │   ├── __init__.py
+│   │   ├── engine.py
+│   │   └── models.py
 │   ├── config.py
 │   ├── db/
 │   │   ├── __init__.py
@@ -66,3 +70,9 @@ alembic upgrade head
 ## Estado
 
 El repositorio se encuentra en la fase inicial de modelado y migración del dominio principal. Las primeras tablas de cuentas y casos privados ya están preparadas para ser usadas por el microservicio.
+
+## Motor de reglas de análisis
+
+El motor puro `app.analysis.analyze_offer(text)` evalúa solicitudes de credenciales o códigos, presión temporal y anticipos o pagos fuera del canal oficial. Devuelve un `AnalysisResult` con puntaje de 0 a 100, versión, reglas activadas y fragmentos de evidencia. Cada regla aporta su peso una sola vez (50, 20 y 40 puntos, respectivamente); la suma se limita a 100.
+
+Las señales no deben interpretarse aisladamente como prueba de fraude y el resultado no certifica seguridad. El motor procesa texto localmente, sin llamadas a bases de datos ni servicios externos.
