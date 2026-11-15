@@ -59,6 +59,8 @@ export $(grep -v '^#' .env | xargs)
 alembic upgrade head
 ```
 
+Cuando ejecutes Alembic desde el host, usa `localhost` en `DATABASE_URL`; el hostname `postgres` del ejemplo es para Docker Compose.
+
 4. Puedes verificar la base de datos ejecutando consultas directas o usando un cliente PostgreSQL. El proyecto está preparado para usar variables de entorno y una configuración centralizada en `app/config.py`.
 
 ## Seguridad
@@ -66,6 +68,19 @@ alembic upgrade head
 - No se almacenan contraseñas en texto plano.
 - Las credenciales de la base de datos se leen desde variables de entorno o desde el archivo `.env` local, nunca desde código fuente.
 - La capa de modelos exige que cada caso esté asociado a una cuenta y que el atributo `is_private` permanezca en `true`.
+
+## API gRPC de cuentas para el BFF
+
+1. Copia `.env.example` a `.env` y configura `INTERNAL_AUTH_TOKEN` con un valor aleatorio privado. Ajusta `DATABASE_URL` si cambias las credenciales de PostgreSQL.
+2. Desde la raíz del proyecto, levanta PostgreSQL y el servicio gRPC:
+
+```bash
+docker compose up --build -d
+```
+
+El servicio escucha por defecto en el puerto `50051` (variable `GRPC_PORT`). En el contenedor, `DATABASE_URL` debe apuntar al host `postgres`. Al iniciar, `analysis-grpc` aplica las migraciones Alembic antes de aceptar llamadas.
+
+Todas las llamadas requieren los metadatos gRPC `x-internal-token` con el mismo valor configurado en `INTERNAL_AUTH_TOKEN`. El cliente BFF debe enviar este metadato en cada llamada, por ejemplo `(("x-internal-token", token),)`. Las variables requeridas para el servicio son `INTERNAL_AUTH_TOKEN`, `DATABASE_URL` y `GRPC_PORT`.
 
 ## Estado
 

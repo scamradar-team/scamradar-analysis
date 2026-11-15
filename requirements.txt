@@ -1,5 +1,6 @@
 alembic==1.13.2
 grpcio==1.65.1
+grpcio-tools==1.65.1
 psycopg2-binary==2.9.9
 pydantic==2.8.2
 pydantic-settings==2.3.4
