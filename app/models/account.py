@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 
 class AccountRole(str, Enum):
+    USER = "user"
     ADMIN = "admin"
     ANALYST = "analyst"
     REVIEWER = "reviewer"
@@ -48,7 +49,7 @@ class Account(Base):
     role: Mapped[AccountRole] = mapped_column(
         SQLAlchemyEnum(AccountRole, name="account_role"),
         nullable=False,
-        default=AccountRole.ANALYST,
+        default=AccountRole.USER,
     )
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
