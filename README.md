@@ -91,3 +91,33 @@ El repositorio se encuentra en la fase inicial de modelado y migración del domi
 El motor puro `app.analysis.analyze_offer(text)` evalúa solicitudes de credenciales o códigos, presión temporal y anticipos o pagos fuera del canal oficial. Devuelve un `AnalysisResult` con puntaje de 0 a 100, versión, reglas activadas y fragmentos de evidencia. Cada regla aporta su peso una sola vez (50, 20 y 40 puntos, respectivamente); la suma se limita a 100.
 
 Las señales no deben interpretarse aisladamente como prueba de fraude y el resultado no certifica seguridad. El motor procesa texto localmente, sin llamadas a bases de datos ni servicios externos.
+
+## Casos privados y resultado inicial
+
+El servidor del puerto 50051 también registra `scamradar.cases.v1.Cases`, definido
+en [protos/cases.proto](protos/cases.proto). Expone CreateCase, GetCase y GetAnalysis.
+Requiere la credencial interna existente y la identidad generada por el BFF;
+ninguna petición de casos admite un propietario elegido por el cliente.
+
+Se añaden texto de oferta, enlace opcional, vendedor declarado, dominio y estado.
+El motor existente calcula una vez y se conserva un resultado por caso en
+PostgreSQL, junto con versión, reglas, umbrales y evidencias identificadas.
+La creación guarda caso y resultado en una única transacción. No se visitan enlaces.
+
+- [Contrato y seguridad](protos/README.md): mensajes, metadata y errores.
+- [Lógica de casos](app/cases/README.md): validación, persistencia e interpretación del resultado.
+- [Modelos](app/models/README.md) y [migración](alembic/versions/README.md): datos y compatibilidad.
+- [Pruebas](tests/README.md): entorno Docker aislado con PostgreSQL temporal.
+
+Esta entrega prepara la dependencia del flujo GraphQL; no implementa formulario,
+historial, eventos RabbitMQ, informes MCP ni adaptadores del BFF.
+
+## Archivos de verificación
+
+`Dockerfile.test` instala las mismas dependencias y ejecuta migraciones/pruebas;
+`Dockerfile.test.dockerignore` incluye tests sin incorporar archivos de entorno.
+`compose.test.yaml` crea una base temporal, sin publicar puertos y con red interna.
+`.coveragerc` exige 60 % y excluye únicamente mensajes/enlaces generados en
+`app/grpc/generated`; el código propio sí se incluye completo.
+El archivo de entorno de prueba debe generarse fuera del repositorio y eliminarse
+tras terminar. Nunca ejecutar tests contra una base que contenga datos de trabajo.

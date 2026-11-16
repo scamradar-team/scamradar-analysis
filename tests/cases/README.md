@@ -1,0 +1,26 @@
+# Casos privados: pruebas
+
+- `conftest.py`: `case_api(session,engine)` crea cuentas temporales y servidor gRPC
+  real sobre un puerto libre; retorna stub, IDs, factory y metadata. La función
+  metadata(subject?,role?) arma identidad de prueba y el teardown cierra canales.
+  Usa la base descartable configurada por compose.test.yaml.
+- `test_case_flow.py`: `create(api,overrides)` es un helper de oferta de prueba.
+  Verifica creación/consulta persistidas, reglas/evidencias, resultado estable sin
+  recalcular, separación entre usuarios y ADMIN, ausencia de enlace, casos anteriores
+  sin resultado y rollback completo ante un fallo de serialización de persistencia.
+  También comprueba que el contrato no admite propietario/rol como entrada.
+- `test_case_validation.py`: entradas vacías/excesivas, URL inválida, IP/credenciales,
+  falta/duplicación de identidad, versión/roles inválidos, token ausente e ID inválido.
+  Comprueba normalización IDNA sin acceso a la red externa.
+- `test_migration.py`: crea un esquema PostgreSQL temporal aislado y ejecuta
+  migraciones con migrate(arguments), usando Alembic real en subproceso. Verifica
+  backfill sin perder title/summary, downgrade y reaplicación; elimina solo su esquema.
+- `test_snapshot.py`: prueba las tres bandas y pesos existentes con ofertas
+  representativas, límite 100 y enlaces entre reglas y evidencias identificadas.
+- `test_server_process.py`: arranca el proceso real app.grpc.server mediante start(),
+  registra una cuenta por AccountService y crea un caso por Cases. Reinicia el
+  proceso y verifica que caso/resultado sigan idénticos en PostgreSQL. Cierra sus
+  propios subprocesos/canales sin intervenir otros servicios.
+
+Todos los datos son temporales. No se afirman recorridos GraphQL/Apollo o eventos
+RabbitMQ: estas pruebas acreditan únicamente el proveedor de casos de analysis.
