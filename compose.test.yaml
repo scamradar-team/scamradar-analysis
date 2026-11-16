@@ -1,0 +1,28 @@
+services:
+  database:
+    image: postgres:16-alpine
+    command: [postgres, -c, log_min_error_statement=panic, -c, log_error_verbosity=terse]
+    environment:
+      POSTGRES_DB: cases_verification
+      POSTGRES_USER: cases_verification
+      POSTGRES_PASSWORD: ${CASE_TEST_PASSWORD:?Configura una clave temporal}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U cases_verification -d cases_verification]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+psycopg2://cases_verification:${CASE_TEST_PASSWORD}@database:5432/cases_verification
+      TEST_DATABASE_URL: postgresql+psycopg2://cases_verification:${CASE_TEST_PASSWORD}@database:5432/cases_verification
+      INTERNAL_AUTH_TOKEN: ${CASE_TEST_INTERNAL_TOKEN:?Configura una credencial temporal}
+    depends_on:
+      database:
+        condition: service_healthy
+networks:
+  default:
+    internal: true
