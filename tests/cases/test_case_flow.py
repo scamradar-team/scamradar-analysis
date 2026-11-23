@@ -36,6 +36,25 @@ def test_create_retrieve_and_analysis_are_persisted(case_api):
         assert saved.is_private
         analysis = session.scalar(select(CaseAnalysis).where(CaseAnalysis.case_id == case.id))
         assert analysis.snapshot["id"] == result.analysis.id
+        assert case_api.reports.domains[-1] == "tienda.example.test"
+        assert result.analysis.pending_reports[0].evidence_references == ["evidence://pending"]
+        assert result.analysis.validated_reports[0].evidence_references == ["evidence://validated"]
+        event, routing_key = case_api.publisher.events[-1]
+        assert event["eventType"] == "AnalysisCompleted"
+        assert event["caseId"] == case.id
+        assert routing_key == "analysis.completed.v1"
+
+
+def test_reports_transport_failure_is_explicit_and_does_not_complete_case(case_api):
+        from app.grpc.reports_client import ReportsUnavailableError
+
+        case_api.reports.failure = ReportsUnavailableError("Reports is unavailable.")
+        with pytest.raises(grpc.RpcError) as failure:
+            create(case_api)
+        assert failure.value.code() == grpc.StatusCode.UNAVAILABLE
+        assert case_api.publisher.events == []
+        with case_api.factory() as session:
+            assert session.scalar(select(func.count()).select_from(Case)) == 0
 
 
 def test_retrieval_does_not_recompute_rules(case_api, monkeypatch):

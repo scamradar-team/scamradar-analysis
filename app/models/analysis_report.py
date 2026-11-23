@@ -15,7 +15,7 @@ class AnalysisReport(Base):
     job_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("analysis_jobs.id", ondelete="CASCADE"), nullable=False, unique=True
     )
-    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[AnalysisJobStatus] = mapped_column(
         SQLAlchemyEnum(
             AnalysisJobStatus, name="analysis_report_status", native_enum=False, create_constraint=True

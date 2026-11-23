@@ -18,7 +18,7 @@ class EventUnavailableError(EventPublishError):
 class EventPublisher:
     def __init__(self, url=None, exchange=None, timeout=None, max_retries=None):
         self.url = url or os.getenv("RABBITMQ_URL")
-        self.exchange = exchange or os.getenv("TRACKING_EXCHANGE", "tracking.events")
+        self.exchange = exchange or os.getenv("TRACKING_EXCHANGE", "scamradar.events")
         configured_timeout = os.getenv("RABBITMQ_TIMEOUT_SECONDS", "5")
         self.timeout = float(configured_timeout if timeout is None else timeout)
         self.max_retries = int(
@@ -27,7 +27,10 @@ class EventPublisher:
         if not self.url or self.timeout <= 0 or not 0 <= self.max_retries <= _MAX_RETRIES:
             raise ValueError(f"RabbitMQ URL, positive timeout, and retries between 0 and {_MAX_RETRIES} are required.")
 
-    def publish(self, event: dict, routing_key="reports.changed") -> None:
+    def publish(self, event: dict, routing_key=None) -> None:
+        routing_key = routing_key or os.getenv(
+            "ANALYSIS_COMPLETED_ROUTING_KEY", "analysis.completed.v1"
+        )
         if not isinstance(event, dict) or not isinstance(routing_key, str) or not routing_key:
             raise ValueError("Event object and routing key are required.")
         event_id = event.get("eventId")

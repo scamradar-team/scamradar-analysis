@@ -1,3 +1,6 @@
+import hashlib
+import json
+
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
@@ -5,7 +8,15 @@ from app.models import Account, AnalysisJob, AnalysisJobStatus, AnalysisReport
 
 
 class JobNotFoundError(LookupError):
-    """El trabajo no existe o no pertenece a la cuenta autenticada."""
+    """El trabajo no existe."""
+
+
+class JobPermissionError(PermissionError):
+    """La cuenta autenticada no es propietaria del trabajo."""
+
+
+class IdempotencyConflictError(ValueError):
+    """Una clave idempotente se reutilizó con parámetros distintos."""
 
 
 class InvalidJobTransitionError(ValueError):
@@ -21,28 +32,40 @@ class JobStore:
             raise ValueError("Authenticated account is required.")
         if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key) > 255:
             raise ValueError("Idempotency key must contain 1 to 255 characters.")
-        if request_payload is not None and not isinstance(request_payload, dict):
-            raise ValueError("Job request payload must be an object.")
         if request_payload is None:
             request_payload = {}
+        if not isinstance(request_payload, dict):
+            raise ValueError("Job request payload must be an object.")
+        try:
+            canonical = json.dumps(
+                request_payload, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
+        except (TypeError, ValueError) as error:
+            raise ValueError("Job request payload must contain JSON values.") from error
+        request_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         if self.session.get(Account, account_id) is None:
             raise JobNotFoundError("Authenticated account was not found.")
-        job = self.session.query(AnalysisJob).filter_by(idempotency_key=idempotency_key).one_or_none()
-        if job:
-            return self._assert_owner(job, account_id)
+        existing = self.session.query(AnalysisJob).filter_by(
+            account_id=account_id, idempotency_key=idempotency_key
+        ).one_or_none()
+        if existing:
+            return self._same_request(existing, request_hash)
         job = AnalysisJob(
-            account_id=account_id, idempotency_key=idempotency_key,
-            request_payload=request_payload or {}, status=AnalysisJobStatus.PENDING,
+            account_id=account_id, idempotency_key=idempotency_key, request_hash=request_hash,
+            request_payload=request_payload, status=AnalysisJobStatus.PENDING,
         )
         self.session.add(job)
         try:
             self.session.commit()
         except IntegrityError:
             self.session.rollback()
-            existing = self.session.query(AnalysisJob).filter_by(idempotency_key=idempotency_key).one_or_none()
+            existing = self.session.query(AnalysisJob).filter_by(
+                account_id=account_id, idempotency_key=idempotency_key
+            ).one_or_none()
             if existing is None:
                 raise
-            return self._assert_owner(existing, account_id)
+            return self._same_request(existing, request_hash)
         return job
 
     def get_job(self, account_id: str, job_id: str) -> AnalysisJob:
@@ -53,23 +76,11 @@ class JobStore:
 
     def mark_running(self, account_id: str, job_id: str) -> AnalysisJob:
         job = self.get_job(account_id, job_id)
-        if job.status != AnalysisJobStatus.PENDING:
-            raise InvalidJobTransitionError("Only pending jobs can be claimed.")
-        claimed = self.session.execute(
-            update(AnalysisJob)
-            .where(
-                AnalysisJob.id == job_id,
-                AnalysisJob.account_id == account_id,
-                AnalysisJob.status == AnalysisJobStatus.PENDING,
-            )
-            .values(status=AnalysisJobStatus.RUNNING)
-        )
-        if claimed.rowcount != 1:
-            self.session.rollback()
-            raise InvalidJobTransitionError("Analysis job was already claimed.")
-        self.session.commit()
-        self.session.refresh(job)
-        return job
+        result = self.session.execute(update(AnalysisJob).where(
+            AnalysisJob.id == job_id, AnalysisJob.account_id == account_id,
+            AnalysisJob.status == AnalysisJobStatus.PENDING,
+        ).values(status=AnalysisJobStatus.RUNNING))
+        return self._finish_transition(job, result.rowcount, "Only pending jobs can be claimed.")
 
     def complete_job(self, account_id: str, job_id: str, result: dict, evidence_references: list) -> AnalysisReport:
         if not isinstance(result, dict):
@@ -79,33 +90,47 @@ class JobStore:
         ):
             raise ValueError("Evidence references must be a list of strings.")
         job = self.get_job(account_id, job_id)
-        if job.status == AnalysisJobStatus.COMPLETED:
-            if job.report is None:
-                raise InvalidJobTransitionError("Completed job has no persisted report.")
+        if job.status == AnalysisJobStatus.COMPLETED and job.report is not None:
             return job.report
-        if job.status != AnalysisJobStatus.RUNNING:
+        updated = self.session.execute(update(AnalysisJob).where(
+            AnalysisJob.id == job_id, AnalysisJob.account_id == account_id,
+            AnalysisJob.status == AnalysisJobStatus.RUNNING,
+        ).values(status=AnalysisJobStatus.COMPLETED))
+        if updated.rowcount != 1:
+            self.session.rollback()
             raise InvalidJobTransitionError("Only running jobs can complete.")
         report = AnalysisReport(
-            job=job, idempotency_key=job.idempotency_key, status=AnalysisJobStatus.COMPLETED,
+            job_id=job_id, idempotency_key=job.idempotency_key, status=AnalysisJobStatus.COMPLETED,
             result=result, evidence_references=evidence_references,
         )
-        job.status = AnalysisJobStatus.COMPLETED
         self.session.add(report)
         self.session.commit()
         return report
 
     def fail_job(self, account_id: str, job_id: str) -> AnalysisJob:
         job = self.get_job(account_id, job_id)
-        if job.status == AnalysisJobStatus.FAILED:
-            return job
-        if job.status not in {AnalysisJobStatus.PENDING, AnalysisJobStatus.RUNNING}:
-            raise InvalidJobTransitionError("Only pending or running jobs can fail.")
-        job.status = AnalysisJobStatus.FAILED
+        updated = self.session.execute(update(AnalysisJob).where(
+            AnalysisJob.id == job_id, AnalysisJob.account_id == account_id,
+            AnalysisJob.status.in_([AnalysisJobStatus.PENDING, AnalysisJobStatus.RUNNING]),
+        ).values(status=AnalysisJobStatus.FAILED))
+        return self._finish_transition(job, updated.rowcount, "Only pending or running jobs can fail.")
+
+    def _finish_transition(self, job, rowcount, message):
+        if rowcount != 1:
+            self.session.rollback()
+            raise InvalidJobTransitionError(message)
         self.session.commit()
+        self.session.refresh(job)
         return job
 
     @staticmethod
-    def _assert_owner(job: AnalysisJob, account_id: str) -> AnalysisJob:
+    def _same_request(job, request_hash):
+        if job.request_hash != request_hash:
+            raise IdempotencyConflictError("Idempotency key was reused with a different payload.")
+        return job
+
+    @staticmethod
+    def _assert_owner(job, account_id):
         if job.account_id != account_id:
-            raise JobNotFoundError("Analysis job was not found.")
+            raise JobPermissionError("Analysis job belongs to another account.")
         return job

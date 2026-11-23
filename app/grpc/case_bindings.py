@@ -8,6 +8,21 @@ _OPERATIONS = {
     "CreateCase": (cases_pb2.CreateCaseRequest, cases_pb2.Case),
     "GetCase": (cases_pb2.CaseRequest, cases_pb2.Case),
     "GetAnalysis": (cases_pb2.CaseRequest, cases_pb2.AnalysisReply),
+    "CreateInvestigationJob": (
+        cases_pb2.CreateInvestigationJobRequest, cases_pb2.InvestigationJob,
+    ),
+    "GetInvestigationJob": (
+        cases_pb2.InvestigationJobRequest, cases_pb2.InvestigationJob,
+    ),
+    "StartInvestigationJob": (
+        cases_pb2.InvestigationJobRequest, cases_pb2.InvestigationJob,
+    ),
+    "CompleteInvestigationJob": (
+        cases_pb2.CompleteInvestigationJobRequest, cases_pb2.InvestigationJob,
+    ),
+    "FailInvestigationJob": (
+        cases_pb2.InvestigationJobRequest, cases_pb2.InvestigationJob,
+    ),
 }
 
 

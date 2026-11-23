@@ -100,9 +100,9 @@ Requiere la credencial interna existente y la identidad generada por el BFF;
 ninguna petición de casos admite un propietario elegido por el cliente.
 
 Se añaden texto de oferta, enlace opcional, vendedor declarado, dominio y estado.
-El motor existente calcula una vez y se conserva un resultado por caso en
-PostgreSQL, junto con versión, reglas, umbrales y evidencias identificadas.
-La creación guarda caso y resultado en una única transacción. No se visitan enlaces.
+El análisis consulta antecedentes pendientes y validados por dominio, incorpora
+sus referencias y publica `AnalysisCompleted` después de guardar el resultado.
+Los fallos de Reports o RabbitMQ se informan explícitamente. No se visitan enlaces.
 
 - [Contrato y seguridad](protos/README.md): mensajes, metadata y errores.
 - [Lógica de casos](app/cases/README.md): validación, persistencia e interpretación del resultado.
@@ -121,8 +121,8 @@ también son explícitos y nunca se convierten en cero antecedentes.
 
 ## Eventos hacia Tracking
 
-`app.events.publisher.EventPublisher` publica JSON persistente al exchange
-durable `tracking.events` (tipo `topic`), usando `reports.changed` por defecto,
+`app.events.publisher.EventPublisher` publica JSON persistente al exchange durable
+`scamradar.events` (tipo `topic`), usando `analysis.completed.v1` por defecto,
 publisher confirms y `message_id` igual al `eventId` estable del JSON. Los errores
 transitorios se reintentan con el mismo ID para
 permitir deduplicación del consumidor; al agotar los intentos se lanza
@@ -130,19 +130,19 @@ permitir deduplicación del consumidor; al agotar los intentos se lanza
 
 ## Trabajos e informes MCP
 
-La migración `c15f0b37a9d2` crea `analysis_jobs` y `analysis_reports`. Los
-trabajos conservan la cuenta propietaria, solicitud, estado y `idempotency_key`
-única; el informe conserva resultado, referencias de evidencia y la misma clave.
-Los estados son `PENDING`, `RUNNING`, `COMPLETED` y `FAILED`. `JobStore` devuelve
-el registro existente ante una clave repetida y evita duplicar informes; cada
-operación privada valida la cuenta autenticada y oculta trabajos de otras cuentas.
+La migración `c15f0b37a9d2` crea `analysis_jobs` y `analysis_reports`; la migración siguiente añade hash de solicitud y unicidad de clave por cuenta. Cases ofrece
+RPCs para crear, consultar, iniciar, completar y fallar investigaciones. Los
+trabajos conservan solicitud y estado; el informe conserva resultado y evidencias.
+Los estados son `PENDING`, `RUNNING`, `COMPLETED` y `FAILED`; una clave repetida con el mismo payload devuelve el trabajo existente y otro payload genera conflicto.
+Cada llamada verifica la cuenta propietaria y deniega el acceso a otras cuentas.
 El llamador debe obtener `account_id` de la identidad autenticada, nunca de un
 `user_id` de la petición.
 
 ## Variables de integración
 
-Configura `REPORTS_GRPC_TARGET`, `REPORTS_GRPC_TIMEOUT_SECONDS` y
-`REPORTS_GRPC_MAX_RETRIES`, además de `RABBITMQ_URL`, `TRACKING_EXCHANGE`,
+Configura `REPORTS_GRPC_TARGET`, `REPORTS_GRPC_TIMEOUT_SECONDS` y `REPORTS_GRPC_MAX_RETRIES`,
+además de `RABBITMQ_URL`, `TRACKING_EXCHANGE`,
+`ANALYSIS_COMPLETED_ROUTING_KEY`,
 `RABBITMQ_TIMEOUT_SECONDS` y `RABBITMQ_MAX_RETRIES`. Compose requiere también
 `POSTGRES_PASSWORD`, `DATABASE_URL`, `INTERNAL_AUTH_TOKEN`,
 `RABBITMQ_DEFAULT_USER` y `RABBITMQ_DEFAULT_PASSWORD`; no se versionan valores
