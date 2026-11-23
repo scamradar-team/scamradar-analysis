@@ -84,7 +84,7 @@ Todas las llamadas requieren los metadatos gRPC `x-internal-token` con el mismo 
 
 ## Estado
 
-El repositorio se encuentra en la fase inicial de modelado y migración del dominio principal. Las primeras tablas de cuentas y casos privados ya están preparadas para ser usadas por el microservicio.
+El servicio conserva las cuentas y casos privados existentes y ofrece las integraciones descritas abajo.
 
 ## Motor de reglas de análisis
 
@@ -109,15 +109,42 @@ La creación guarda caso y resultado en una única transacción. No se visitan e
 - [Modelos](app/models/README.md) y [migración](alembic/versions/README.md): datos y compatibilidad.
 - [Pruebas](tests/README.md): entorno Docker aislado con PostgreSQL temporal.
 
-Esta entrega prepara la dependencia del flujo GraphQL; no implementa formulario,
-historial, eventos RabbitMQ, informes MCP ni adaptadores del BFF.
+## Consultas de antecedentes gRPC
 
-## Archivos de verificación
+`app.grpc.reports_client.ReportsClient` consume `Reports.ListReportHistory` según
+`protos/reports.proto`. `normalize_domain` recorta espacios y punto final,
+normaliza a minúsculas e IDNA antes de cada consulta. La respuesta separa
+pendientes y validados, sus recuentos y las referencias de evidencia; descartados
+no se incluyen. `UNAVAILABLE` y `DEADLINE_EXCEEDED` se reintentan de forma
+acotada. Al agotarlos se lanza `ReportsUnavailableError`; otros errores gRPC
+también son explícitos y nunca se convierten en cero antecedentes.
 
-`Dockerfile.test` instala las mismas dependencias y ejecuta migraciones/pruebas;
-`Dockerfile.test.dockerignore` incluye tests sin incorporar archivos de entorno.
-`compose.test.yaml` crea una base temporal, sin publicar puertos y con red interna.
-`.coveragerc` exige 60 % y excluye únicamente mensajes/enlaces generados en
-`app/grpc/generated`; el código propio sí se incluye completo.
-El archivo de entorno de prueba debe generarse fuera del repositorio y eliminarse
-tras terminar. Nunca ejecutar tests contra una base que contenga datos de trabajo.
+## Eventos hacia Tracking
+
+`app.events.publisher.EventPublisher` publica JSON persistente al exchange
+durable `tracking.events` (tipo `topic`), usando `reports.changed` por defecto,
+publisher confirms y `message_id` igual al `eventId` estable del JSON. Los errores
+transitorios se reintentan con el mismo ID para
+permitir deduplicación del consumidor; al agotar los intentos se lanza
+`EventUnavailableError`. No incluye moderación ni envío de notificaciones.
+
+## Trabajos e informes MCP
+
+La migración `c15f0b37a9d2` crea `analysis_jobs` y `analysis_reports`. Los
+trabajos conservan la cuenta propietaria, solicitud, estado y `idempotency_key`
+única; el informe conserva resultado, referencias de evidencia y la misma clave.
+Los estados son `PENDING`, `RUNNING`, `COMPLETED` y `FAILED`. `JobStore` devuelve
+el registro existente ante una clave repetida y evita duplicar informes; cada
+operación privada valida la cuenta autenticada y oculta trabajos de otras cuentas.
+El llamador debe obtener `account_id` de la identidad autenticada, nunca de un
+`user_id` de la petición.
+
+## Variables de integración
+
+Configura `REPORTS_GRPC_TARGET`, `REPORTS_GRPC_TIMEOUT_SECONDS` y
+`REPORTS_GRPC_MAX_RETRIES`, además de `RABBITMQ_URL`, `TRACKING_EXCHANGE`,
+`RABBITMQ_TIMEOUT_SECONDS` y `RABBITMQ_MAX_RETRIES`. Compose requiere también
+`POSTGRES_PASSWORD`, `DATABASE_URL`, `INTERNAL_AUTH_TOKEN`,
+`RABBITMQ_DEFAULT_USER` y `RABBITMQ_DEFAULT_PASSWORD`; no se versionan valores
+secretos. Valida el archivo con `docker compose config --quiet`, sin iniciar
+contenedores. Las pruebas usan `.venv/bin/pytest` y SQLite en memoria.

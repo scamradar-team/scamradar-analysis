@@ -6,13 +6,31 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-scamradar_db}
       POSTGRES_USER: ${POSTGRES_USER:-scamradar_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the environment}
     ports:
       - "5432:5432"
     volumes:
       - scamradar_pg_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-scamradar_user} -d ${POSTGRES_DB:-scamradar_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: scamradar-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER in the environment}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASSWORD:?Set RABBITMQ_DEFAULT_PASSWORD in the environment}
+    ports:
+      - "${RABBITMQ_HOST_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_HOST_PORT:-15672}:15672"
+    volumes:
+      - scamradar_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -24,12 +42,22 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://scamradar_user:change_me@postgres:5432/scamradar_db}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in the environment}
       GRPC_PORT: ${GRPC_PORT:-50051}
       INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:?Set INTERNAL_AUTH_TOKEN in the environment}
+      REPORTS_GRPC_TARGET: ${REPORTS_GRPC_TARGET:-scamradar-reports:50052}
+      REPORTS_GRPC_TIMEOUT_SECONDS: ${REPORTS_GRPC_TIMEOUT_SECONDS:-3}
+      REPORTS_GRPC_MAX_RETRIES: ${REPORTS_GRPC_MAX_RETRIES:-2}
+      RABBITMQ_URL: ${RABBITMQ_URL:?Set RABBITMQ_URL in the environment}
+      RABBITMQ_TIMEOUT_SECONDS: ${RABBITMQ_TIMEOUT_SECONDS:-5}
+      RABBITMQ_MAX_RETRIES: ${RABBITMQ_MAX_RETRIES:-2}
+      TRACKING_EXCHANGE: ${TRACKING_EXCHANGE:-tracking.events}
     ports:
       - "${GRPC_PORT:-50051}:${GRPC_PORT:-50051}"
 
 volumes:
   scamradar_pg_data:
+  scamradar_rabbitmq_data:
