@@ -6,6 +6,9 @@ from app.cases.errors import CaseFailure
 from app.cases.service import CaseService
 from app.grpc.case_identity import read_case_identity
 from app.grpc.generated import cases_pb2
+from app.grpc.investigation_servicer import InvestigationJobMethods
+from app.events.publisher import EventPublishError
+from app.grpc.reports_client import ReportsClientError
 
 _ERRORS = {
     "BAD_USER_INPUT": (grpc.StatusCode.INVALID_ARGUMENT, "Los datos del caso no son válidos."),
@@ -28,18 +31,23 @@ def case_message(case):
     return result
 
 
-class CasesServicer:
-    def __init__(self, session_factory):
+class CasesServicer(InvestigationJobMethods):
+    def __init__(self, session_factory, reports_client=None, event_publisher=None):
         self.session_factory = session_factory
+        self.reports_client = reports_client
+        self.event_publisher = event_publisher
 
     def _execute(self, context, operation):
         subject_id = read_case_identity(context)
         try:
             with self.session_factory() as session:
-                return operation(CaseService(session), subject_id)
+                service = CaseService(session, self.reports_client, self.event_publisher)
+                return operation(service, subject_id)
         except CaseFailure as error:
             code, message = _ERRORS[error.code]
             context.abort(code, message)
+        except (ReportsClientError, EventPublishError):
+            context.abort(grpc.StatusCode.UNAVAILABLE, "Una integración externa no está disponible.")
         except Exception:
             context.abort(grpc.StatusCode.INTERNAL, "No se pudo completar la operación de casos.")
 

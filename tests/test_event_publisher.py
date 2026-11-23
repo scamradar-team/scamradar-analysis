@@ -48,3 +48,13 @@ def test_publisher_surfaces_timeout_and_requires_event_id():
             publisher.publish({"eventId": "failed"})
         with pytest.raises(ValueError):
             publisher.publish({"status": "Validated"})
+
+
+def test_default_exchange_and_analysis_routing_key(monkeypatch):
+    monkeypatch.delenv("TRACKING_EXCHANGE", raising=False)
+    monkeypatch.delenv("ANALYSIS_COMPLETED_ROUTING_KEY", raising=False)
+    channel = Mock()
+    with patch("app.events.publisher.pika.BlockingConnection", return_value=make_connection(channel)):
+        EventPublisher("amqp://localhost/").publish({"eventId": "analysis-id"})
+    assert channel.exchange_declare.call_args.kwargs["exchange"] == "scamradar.events"
+    assert channel.basic_publish.call_args.kwargs["routing_key"] == "analysis.completed.v1"

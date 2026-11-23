@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     postgres_db: str = "scamradar_db"
     postgres_user: str = "scamradar_user"
     database_url: str = ""
+    tracking_exchange: str = "scamradar.events"
+    analysis_completed_routing_key: str = "analysis.completed.v1"
 
 
 @lru_cache

@@ -3,7 +3,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from app.analysis.job_store import InvalidJobTransitionError, JobNotFoundError, JobStore
+from app.analysis.job_store import (
+    IdempotencyConflictError, InvalidJobTransitionError, JobNotFoundError,
+    JobPermissionError, JobStore,
+)
 from app.models import Account, AnalysisJobStatus, AnalysisReport
 from app.models.base import Base
 
@@ -23,24 +26,27 @@ def database():
     engine.dispose()
 
 
-def test_duplicate_idempotency_key_returns_same_job_without_reprocessing(database):
+def test_idempotency_is_scoped_to_account_and_rejects_changed_payload(database):
     session, accounts = database
     store = JobStore(session)
     first = store.create_job(accounts[0].id, "request-1", {"text": "first"})
-    repeated = store.create_job(accounts[0].id, "request-1", {"text": "different"})
+    repeated = store.create_job(accounts[0].id, "request-1", {"text": "first"})
+    independent = store.create_job(accounts[1].id, "request-1", {"text": "different"})
     assert repeated.id == first.id
+    assert independent.id != first.id
     assert repeated.request_payload == {"text": "first"}
-    assert session.query(type(first)).count() == 1
+    assert session.query(type(first)).count() == 2
+    with pytest.raises(IdempotencyConflictError):
+        store.create_job(accounts[0].id, "request-1", {"text": "different"})
 
 
 def test_owner_checks_and_state_transitions_persist_report_once(database):
     session, accounts = database
     store = JobStore(session)
     job = store.create_job(accounts[0].id, "request-2")
-    with pytest.raises(JobNotFoundError):
+    with pytest.raises(JobPermissionError):
         store.get_job(accounts[1].id, job.id)
-    with pytest.raises(JobNotFoundError):
-        store.create_job(accounts[1].id, "request-2")
+    assert store.create_job(accounts[1].id, "request-2").account_id == accounts[1].id
     assert store.mark_running(accounts[0].id, job.id).status == AnalysisJobStatus.RUNNING
     with pytest.raises(InvalidJobTransitionError):
         store.mark_running(accounts[0].id, job.id)
@@ -53,6 +59,10 @@ def test_owner_checks_and_state_transitions_persist_report_once(database):
     assert store.get_job(accounts[0].id, job.id).status == AnalysisJobStatus.COMPLETED
     with pytest.raises(InvalidJobTransitionError):
         store.fail_job(accounts[0].id, job.id)
+    persisted = store.get_job(accounts[0].id, job.id)
+    assert persisted.status == AnalysisJobStatus.COMPLETED
+    assert persisted.report.result == {"score": 17}
+    assert persisted.report.evidence_references == ["evidence://one"]
 
 
 def test_jobs_can_fail_and_cannot_complete_before_running(database):
