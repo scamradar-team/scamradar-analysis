@@ -3,12 +3,15 @@ import subprocess
 import sys
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import create_engine, text
 
 
 def test_migration_preserves_legacy_case_and_supports_downgrade(engine):
     schema = f"migration_{uuid4().hex}"
     url = os.environ["TEST_DATABASE_URL"]
+    if url.startswith("sqlite"):
+        pytest.skip("La prueba de migración de esquema usa operaciones PostgreSQL.")
     with engine.begin() as connection:
         connection.execute(text(f'CREATE SCHEMA "{schema}"'))
     isolated = create_engine(url, connect_args={"options": f"-csearch_path={schema}"})

@@ -1,7 +1,6 @@
-import ipaddress
-import re
 from urllib.parse import urlsplit
 
+from app.analysis.domain import normalize_domain
 from app.cases.errors import CaseFailure
 
 
@@ -20,18 +19,7 @@ def validate_offer(text: str, seller: str, url: str | None) -> dict:
                 raise ValueError()
             if not parsed.hostname or parsed.port is not None and not 1 <= parsed.port <= 65535:
                 raise ValueError()
-            domain = parsed.hostname.rstrip(".").encode("idna").decode("ascii").lower()
-            try:
-                ipaddress.ip_address(domain)
-            except ValueError:
-                pass
-            else:
-                raise ValueError()
-            if len(domain) > 253 or "." not in domain or any(
-                not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
-                for label in domain.split(".")
-            ):
-                raise ValueError()
+            domain = normalize_domain(parsed.hostname)
         except (ValueError, UnicodeError):
             raise CaseFailure("BAD_USER_INPUT") from None
     return {"offer_text": text, "declared_seller": seller, "offer_url": url, "domain": domain}

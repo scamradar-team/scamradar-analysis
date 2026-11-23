@@ -8,8 +8,7 @@ class Settings(BaseSettings):
 
     postgres_db: str = "scamradar_db"
     postgres_user: str = "scamradar_user"
-    postgres_password: str = "change_me"
-    database_url: str = "postgresql+psycopg2://scamradar_user:change_me@localhost:5432/scamradar_db"
+    database_url: str = ""
 
 
 @lru_cache

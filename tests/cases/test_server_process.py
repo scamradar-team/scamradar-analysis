@@ -6,12 +6,15 @@ import sys
 from uuid import uuid4
 
 import grpc
+import pytest
 
 from app.grpc.case_bindings import CasesStub
 from app.grpc.generated import analysis_pb2, analysis_pb2_grpc, cases_pb2
 
 
 def test_production_server_registers_cases_and_preserves_results_after_restart(session):
+    if os.getenv("TEST_DATABASE_URL", "").startswith("sqlite"):
+        pytest.skip("La prueba de reinicio entre procesos requiere persistencia PostgreSQL.")
     with socket.socket() as reserve:
         reserve.bind(("127.0.0.1", 0))
         port = reserve.getsockname()[1]

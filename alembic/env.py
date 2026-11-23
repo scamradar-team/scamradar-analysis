@@ -6,6 +6,8 @@ from alembic import context
 
 from app.config import settings
 from app.models.account import Account  # noqa: F401
+from app.models.analysis_job import AnalysisJob  # noqa: F401
+from app.models.analysis_report import AnalysisReport  # noqa: F401
 from app.models.base import Base
 from app.models.case import Case  # noqa: F401
 
