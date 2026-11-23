@@ -25,6 +25,9 @@ class AnalysisJob(Base):
     account_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    case_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("cases.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[AnalysisJobStatus] = mapped_column(
@@ -33,6 +36,9 @@ class AnalysisJob(Base):
         ), nullable=False,
         default=AnalysisJobStatus.PENDING,
     )
+    attempt_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(nullable=False, default=3)
+    failure_code: Mapped[str | None] = mapped_column(String(64))
     request_payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

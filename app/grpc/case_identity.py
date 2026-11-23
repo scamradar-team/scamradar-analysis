@@ -4,7 +4,7 @@ from uuid import UUID
 import grpc
 
 
-def read_case_identity(context) -> str:
+def read_case_context(context) -> dict:
     values = [value for key, value in context.invocation_metadata() if key == "x-scamradar-identity"]
     try:
         if len(values) != 1 or not isinstance(values[0], str) or len(values[0]) > 1024:
@@ -18,6 +18,10 @@ def read_case_identity(context) -> str:
             raise ValueError()
         UUID(identity["subjectId"])
         UUID(identity["correlationId"])
-        return identity["subjectId"]
+        return identity
     except (ValueError, TypeError, AttributeError):
         context.abort(grpc.StatusCode.UNAUTHENTICATED, "La identidad interna no es válida.")
+
+
+def read_case_identity(context) -> str:
+    return read_case_context(context)["subjectId"]

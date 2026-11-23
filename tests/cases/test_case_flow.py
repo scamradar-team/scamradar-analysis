@@ -41,7 +41,8 @@ def test_create_retrieve_and_analysis_are_persisted(case_api):
         assert result.analysis.validated_reports[0].evidence_references == ["evidence://validated"]
         event, routing_key = case_api.publisher.events[-1]
         assert event["eventType"] == "AnalysisCompleted"
-        assert event["caseId"] == case.id
+        assert event["payload"]["caseId"] == case.id
+        assert set(event["payload"]) == {"analysisId", "caseId", "subjectId", "domain"}
         assert routing_key == "analysis.completed.v1"
 
 
