@@ -124,8 +124,9 @@ también son explícitos y nunca se convierten en cero antecedentes.
 
 El envelope de `AnalysisCompleted`, la recuperación outbox, los límites del RPC
 de investigaciones y las diferencias respecto al BFF están descritos en
-[docs/contracts.md](docs/contracts.md). La entrega es al menos una vez; el
-consumidor debe deduplicar usando `eventId`.
+[docs/contracts.md](docs/contracts.md). El worker, los reintentos y el apagado
+están documentados en [docs/outbox.md](docs/outbox.md). La entrega es al menos
+una vez; el consumidor debe deduplicar usando `eventId`.
 
 ## Variables de integración
 
