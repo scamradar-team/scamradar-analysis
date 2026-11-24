@@ -128,6 +128,8 @@ de investigaciones y las diferencias respecto al BFF están descritos en
 están documentados en [docs/outbox.md](docs/outbox.md). La entrega es al menos
 una vez; el consumidor debe deduplicar usando `eventId`.
 
+- [Arquitectura, migraciones, pruebas y contenedor](docs/architecture.md).
+
 ## Variables de integración
 
 Configura `REPORTS_GRPC_TARGET`, `REPORTS_GRPC_TIMEOUT_SECONDS` y `REPORTS_GRPC_MAX_RETRIES`,
