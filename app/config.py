@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +12,8 @@ class Settings(BaseSettings):
     database_url: str = ""
     tracking_exchange: str = "scamradar.events"
     analysis_completed_routing_key: str = "analysis.completed.v1"
+    outbox_poll_interval_seconds: float = Field(default=5.0, gt=0)
+    outbox_batch_size: int = Field(default=20, gt=0)
 
 
 @lru_cache

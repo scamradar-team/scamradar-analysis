@@ -13,7 +13,7 @@ from app.grpc.generated import cases_pb2
 class InvestigationJobMethods:
     def CreateInvestigationJob(self, request, context):
         return self._job_call(context, lambda store, account: store.create_job(
-            account, request.idempotency_key, _object(request.request_payload_json)
+            account, request.idempotency_key, _object(request.request_payload_json), request.case_id
         ))
 
     def GetInvestigationJob(self, request, context):
@@ -31,7 +31,9 @@ class InvestigationJobMethods:
         return self._job_call(context, complete, report=True)
 
     def FailInvestigationJob(self, request, context):
-        return self._job_call(context, lambda store, account: store.fail_job(account, request.job_id))
+        return self._job_call(context, lambda store, account: store.fail_job(
+            account, request.job_id, request.failure_code or "INTERNAL_ERROR"
+        ))
 
     def _job_call(self, context, operation, report=False):
         account_id = read_case_identity(context)
@@ -66,7 +68,9 @@ def _object(value):
 
 def _message(job, report=None):
     return cases_pb2.InvestigationJob(
-        id=job.id, status=job.status.value,
+        id=job.id, status=job.status.value, case_id=job.case_id or "",
+        attempt_count=job.attempt_count, max_attempts=job.max_attempts,
+        failure_code=job.failure_code or "",
         request_payload_json=json.dumps(job.request_payload, separators=(",", ":"), ensure_ascii=False),
         result_json=json.dumps(report.result, separators=(",", ":"), ensure_ascii=False) if report else "",
         evidence_references=report.evidence_references if report else [],

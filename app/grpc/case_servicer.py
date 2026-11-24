@@ -4,7 +4,7 @@ import grpc
 
 from app.cases.errors import CaseFailure
 from app.cases.service import CaseService
-from app.grpc.case_identity import read_case_identity
+from app.grpc.case_identity import read_case_context
 from app.grpc.generated import cases_pb2
 from app.grpc.investigation_servicer import InvestigationJobMethods
 from app.events.publisher import EventPublishError
@@ -38,11 +38,11 @@ class CasesServicer(InvestigationJobMethods):
         self.event_publisher = event_publisher
 
     def _execute(self, context, operation):
-        subject_id = read_case_identity(context)
+        identity = read_case_context(context)
         try:
             with self.session_factory() as session:
                 service = CaseService(session, self.reports_client, self.event_publisher)
-                return operation(service, subject_id)
+                return operation(service, identity)
         except CaseFailure as error:
             code, message = _ERRORS[error.code]
             context.abort(code, message)
@@ -53,16 +53,21 @@ class CasesServicer(InvestigationJobMethods):
 
     def CreateCase(self, request, context):
         return self._execute(context, lambda service, subject: case_message(service.create(
-            subject, request.offer_text, request.declared_seller,
+            subject["subjectId"], request.offer_text, request.declared_seller,
             request.offer_url if request.HasField("offer_url") else None,
+            correlation_id=subject["correlationId"],
         )))
 
     def GetCase(self, request, context):
-        return self._execute(context, lambda service, subject: case_message(service.get(subject, request.case_id)))
+        return self._execute(
+            context, lambda service, identity: case_message(
+                service.get(identity["subjectId"], request.case_id)
+            )
+        )
 
     def GetAnalysis(self, request, context):
         def operation(service, subject):
-            snapshot = service.analysis(subject, request.case_id)
+            snapshot = service.analysis(subject["subjectId"], request.case_id)
             if snapshot is None:
                 return cases_pb2.AnalysisReply(found=False)
             return cases_pb2.AnalysisReply(found=True, analysis=cases_pb2.Analysis(**snapshot))

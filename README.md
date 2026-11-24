@@ -101,8 +101,9 @@ ninguna petición de casos admite un propietario elegido por el cliente.
 
 Se añaden texto de oferta, enlace opcional, vendedor declarado, dominio y estado.
 El análisis consulta antecedentes pendientes y validados por dominio, incorpora
-sus referencias y publica `AnalysisCompleted` después de guardar el resultado.
-Los fallos de Reports o RabbitMQ se informan explícitamente. No se visitan enlaces.
+sus referencias y persiste el evento `AnalysisCompleted` en outbox junto con el
+resultado. El despacho a RabbitMQ ocurre después del commit y es recuperable.
+No se visitan enlaces.
 
 - [Contrato y seguridad](protos/README.md): mensajes, metadata y errores.
 - [Lógica de casos](app/cases/README.md): validación, persistencia e interpretación del resultado.
@@ -119,24 +120,13 @@ no se incluyen. `UNAVAILABLE` y `DEADLINE_EXCEEDED` se reintentan de forma
 acotada. Al agotarlos se lanza `ReportsUnavailableError`; otros errores gRPC
 también son explícitos y nunca se convierten en cero antecedentes.
 
-## Eventos hacia Tracking
+## Contratos de eventos e investigaciones
 
-`app.events.publisher.EventPublisher` publica JSON persistente al exchange durable
-`scamradar.events` (tipo `topic`), usando `analysis.completed.v1` por defecto,
-publisher confirms y `message_id` igual al `eventId` estable del JSON. Los errores
-transitorios se reintentan con el mismo ID para
-permitir deduplicación del consumidor; al agotar los intentos se lanza
-`EventUnavailableError`. No incluye moderación ni envío de notificaciones.
-
-## Trabajos e informes MCP
-
-La migración `c15f0b37a9d2` crea `analysis_jobs` y `analysis_reports`; la migración siguiente añade hash de solicitud y unicidad de clave por cuenta. Cases ofrece
-RPCs para crear, consultar, iniciar, completar y fallar investigaciones. Los
-trabajos conservan solicitud y estado; el informe conserva resultado y evidencias.
-Los estados son `PENDING`, `RUNNING`, `COMPLETED` y `FAILED`; una clave repetida con el mismo payload devuelve el trabajo existente y otro payload genera conflicto.
-Cada llamada verifica la cuenta propietaria y deniega el acceso a otras cuentas.
-El llamador debe obtener `account_id` de la identidad autenticada, nunca de un
-`user_id` de la petición.
+El envelope de `AnalysisCompleted`, la recuperación outbox, los límites del RPC
+de investigaciones y las diferencias respecto al BFF están descritos en
+[docs/contracts.md](docs/contracts.md). El worker, los reintentos y el apagado
+están documentados en [docs/outbox.md](docs/outbox.md). La entrega es al menos
+una vez; el consumidor debe deduplicar usando `eventId`.
 
 ## Variables de integración
 

@@ -6,9 +6,10 @@ from sqlalchemy import select
 from app.cases.errors import CaseFailure
 from app.cases.snapshot import build_snapshot
 from app.cases.validation import validate_offer
+from app.events.outbox import process_outbox
 from app.events.publisher import EventPublisher
 from app.grpc.reports_client import ReportsClient
-from app.models import Account, Case, CaseAnalysis
+from app.models import Account, Case, CaseAnalysis, OutboxEvent
 
 
 class CaseService:
@@ -17,7 +18,10 @@ class CaseService:
         self.reports_client = reports_client
         self.event_publisher = event_publisher
 
-    def create(self, subject_id: str, text: str, seller: str, url: str | None) -> Case:
+    def create(
+        self, subject_id: str, text: str, seller: str, url: str | None,
+        correlation_id: str | None = None,
+    ) -> Case:
         values = validate_offer(text, seller, url)
         if self.session.get(Account, subject_id) is None:
             raise CaseFailure("UNAUTHENTICATED")
@@ -31,14 +35,19 @@ class CaseService:
         self.session.add(case)
         self.session.flush()
         self.session.add(CaseAnalysis(id=snapshot["id"], case_id=case_id, snapshot=snapshot, completed_at=now))
+        event_id = snapshot["id"]
+        event = OutboxEvent(
+            event_id=event_id, event_type="AnalysisCompleted", schema_version=1,
+            occurred_at=now, correlation_id=correlation_id or str(uuid4()),
+            payload={
+                "analysisId": snapshot["id"], "caseId": case_id,
+                "subjectId": subject_id, "domain": values["domain"],
+            },
+        )
+        self.session.add(event)
         self.session.commit()
         self.session.refresh(case)
-        publisher = self.event_publisher or EventPublisher()
-        publisher.publish({
-            "eventId": snapshot["id"], "eventType": "AnalysisCompleted",
-            "caseId": case_id, "accountId": subject_id, "domain": values["domain"],
-            "analysis": snapshot,
-        })
+        process_outbox(self.session, self.event_publisher, event_id)
         return case
 
     def _get_history(self, domain):

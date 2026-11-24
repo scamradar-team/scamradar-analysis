@@ -7,7 +7,7 @@ from app.analysis.job_store import (
     IdempotencyConflictError, InvalidJobTransitionError, JobNotFoundError,
     JobPermissionError, JobStore,
 )
-from app.models import Account, AnalysisJobStatus, AnalysisReport
+from app.models import Account, AnalysisJobStatus, AnalysisReport, Case
 from app.models.base import Base
 
 
@@ -22,31 +22,40 @@ def database():
         ]
         session.add_all(accounts)
         session.commit()
-        yield session, accounts
+        cases = [
+            Case(
+                account_id=account.id, title="Test case", summary="Test summary",
+                offer_text="Test offer", declared_seller="Seller", status="COMPLETED",
+            )
+            for account in accounts
+        ]
+        session.add_all(cases)
+        session.commit()
+        yield session, accounts, cases
     engine.dispose()
 
 
 def test_idempotency_is_scoped_to_account_and_rejects_changed_payload(database):
-    session, accounts = database
+    session, accounts, cases = database
     store = JobStore(session)
-    first = store.create_job(accounts[0].id, "request-1", {"text": "first"})
-    repeated = store.create_job(accounts[0].id, "request-1", {"text": "first"})
-    independent = store.create_job(accounts[1].id, "request-1", {"text": "different"})
+    first = store.create_job(accounts[0].id, "request-1", {"text": "first"}, cases[0].id)
+    repeated = store.create_job(accounts[0].id, "request-1", {"text": "first"}, cases[0].id)
+    independent = store.create_job(accounts[1].id, "request-1", {"text": "different"}, cases[1].id)
     assert repeated.id == first.id
     assert independent.id != first.id
     assert repeated.request_payload == {"text": "first"}
     assert session.query(type(first)).count() == 2
     with pytest.raises(IdempotencyConflictError):
-        store.create_job(accounts[0].id, "request-1", {"text": "different"})
+        store.create_job(accounts[0].id, "request-1", {"text": "different"}, cases[0].id)
 
 
 def test_owner_checks_and_state_transitions_persist_report_once(database):
-    session, accounts = database
+    session, accounts, cases = database
     store = JobStore(session)
-    job = store.create_job(accounts[0].id, "request-2")
+    job = store.create_job(accounts[0].id, "request-2", case_id=cases[0].id)
     with pytest.raises(JobPermissionError):
         store.get_job(accounts[1].id, job.id)
-    assert store.create_job(accounts[1].id, "request-2").account_id == accounts[1].id
+    assert store.create_job(accounts[1].id, "request-2", case_id=cases[1].id).account_id == accounts[1].id
     assert store.mark_running(accounts[0].id, job.id).status == AnalysisJobStatus.RUNNING
     with pytest.raises(InvalidJobTransitionError):
         store.mark_running(accounts[0].id, job.id)
@@ -66,9 +75,15 @@ def test_owner_checks_and_state_transitions_persist_report_once(database):
 
 
 def test_jobs_can_fail_and_cannot_complete_before_running(database):
-    session, accounts = database
+    session, accounts, cases = database
     store = JobStore(session)
-    job = store.create_job(accounts[0].id, "request-3")
+    job = store.create_job(accounts[0].id, "request-3", case_id=cases[0].id)
     with pytest.raises(InvalidJobTransitionError):
         store.complete_job(accounts[0].id, job.id, {}, [])
-    assert store.fail_job(accounts[0].id, job.id).status == AnalysisJobStatus.FAILED
+    store.mark_running(accounts[0].id, job.id)
+    failed = store.fail_job(accounts[0].id, job.id, "PROVIDER_UNAVAILABLE")
+    assert failed.status == AnalysisJobStatus.FAILED
+    assert failed.failure_code == "PROVIDER_UNAVAILABLE"
+    restarted = store.mark_running(accounts[0].id, job.id)
+    assert restarted.status == AnalysisJobStatus.RUNNING
+    assert restarted.attempt_count == 2 and restarted.failure_code is None
