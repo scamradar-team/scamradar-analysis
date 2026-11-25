@@ -1,72 +1,25 @@
 from sqlalchemy import update
-from sqlalchemy.exc import IntegrityError
 
-from app.analysis.job_validation import request_hash
-from app.models import Account, AnalysisJob, AnalysisJobStatus, AnalysisReport, Case
+from app.analysis.job_requests import JobRequests
+from app.analysis.job_errors import (
+    IdempotencyConflictError, InvalidJobTransitionError, JobNotFoundError, JobPermissionError,
+)
+from app.models import AnalysisJob, AnalysisJobStatus, AnalysisReport
 
 _FAILURE_CODES = {
     "PROVIDER_UNAVAILABLE", "TIME_LIMIT_EXCEEDED", "TOOL_UNAVAILABLE", "INTERNAL_ERROR",
 }
 
 
-class JobNotFoundError(LookupError):
-    """El trabajo no existe."""
-
-
-class JobPermissionError(PermissionError):
-    """La cuenta autenticada no es propietaria del trabajo."""
-
-
-class IdempotencyConflictError(ValueError):
-    """Una clave idempotente se reutilizó con parámetros distintos."""
-
-
-class InvalidJobTransitionError(ValueError):
-    """La transición solicitada no es válida."""
-
-
 class JobStore:
     def __init__(self, session):
         self.session = session
 
-    def create_job(
-        self, account_id: str, idempotency_key: str, request_payload=None, case_id=None,
-    ) -> AnalysisJob:
-        if not isinstance(account_id, str) or not account_id:
-            raise ValueError("Authenticated account is required.")
-        if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key) > 255:
-            raise ValueError("Idempotency key must contain 1 to 255 characters.")
-        if request_payload is None:
-            request_payload = {}
-        if not isinstance(case_id, str) or not case_id:
-            raise ValueError("A case ID is required for an investigation.")
-        payload_hash = request_hash(request_payload, case_id)
-        if self.session.get(Account, account_id) is None:
-            raise JobNotFoundError("Authenticated account was not found.")
-        case = self.session.get(Case, case_id) if case_id else None
-        if case is None or case.account_id != account_id:
-            raise JobNotFoundError("Case was not found.")
-        existing = self.session.query(AnalysisJob).filter_by(
-            account_id=account_id, idempotency_key=idempotency_key
-        ).one_or_none()
-        if existing:
-            return self._same_request(existing, payload_hash)
-        job = AnalysisJob(
-            account_id=account_id, idempotency_key=idempotency_key, request_hash=payload_hash,
-            request_payload=request_payload, status=AnalysisJobStatus.PENDING, case_id=case_id,
-        )
-        self.session.add(job)
-        try:
-            self.session.commit()
-        except IntegrityError:
-            self.session.rollback()
-            existing = self.session.query(AnalysisJob).filter_by(
-                account_id=account_id, idempotency_key=idempotency_key
-            ).one_or_none()
-            if existing is None:
-                raise
-            return self._same_request(existing, payload_hash)
-        return job
+    def create_job(self, account_id, idempotency_key, request_payload=None, case_id=None):
+        return JobRequests(self.session).create(account_id, idempotency_key, request_payload, case_id)
+
+    def retry_job(self, account_id, job_id, idempotency_key):
+        return JobRequests(self.session).retry(account_id, job_id, idempotency_key)
 
     def get_job(self, account_id: str, job_id: str) -> AnalysisJob:
         job = self.session.get(AnalysisJob, job_id)
@@ -78,7 +31,7 @@ class JobStore:
         job = self.get_job(account_id, job_id)
         result = self.session.execute(update(AnalysisJob).where(
             AnalysisJob.id == job_id, AnalysisJob.account_id == account_id,
-            AnalysisJob.status.in_([AnalysisJobStatus.PENDING, AnalysisJobStatus.FAILED]),
+            AnalysisJob.status == AnalysisJobStatus.PENDING,
             AnalysisJob.attempt_count < AnalysisJob.max_attempts,
         ).values(
             status=AnalysisJobStatus.RUNNING,

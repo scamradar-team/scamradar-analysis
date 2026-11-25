@@ -15,3 +15,12 @@ Las pruebas comprueban actualización de filas anteriores, reversión y reaplica
 
 Las migraciones inicial y USER no se modifican. Alembic usa app.config y metadata
 de app.models; no se requieren cambios en bases de otros servicios.
+
+## Consistencia de investigaciones
+
+`7d4b2a190e63_investigation_consistency.py`: upgrade() crea el índice parcial único de trabajos
+activos y la tabla investigation_retries con claves por cuenta. Antes comprueba duplicados
+históricos: si existen, revierte la migración y exige resolverlos explícitamente; no modifica
+ni elimina trabajos para elegir uno automáticamente. Tras resolverlos, ejecutar de nuevo
+`alembic upgrade head`. downgrade() retira exclusivamente el índice y la tabla de reintentos;
+al revertir se pierde el registro de esas claves. PostgreSQL aplica la migración transaccionalmente.

@@ -24,3 +24,11 @@
 
 Todos los datos son temporales. No se afirman recorridos GraphQL/Apollo o eventos
 RabbitMQ: estas pruebas acreditan únicamente el proveedor de casos de analysis.
+
+- `test_investigation_consistency.py`: comprueba fechas estables, reenvío de retry durante
+  RUNNING/COMPLETED, conflicto entre claves/recursos, rechazo de toma directa de FAILED y
+  creación/reintento concurrentes con conexiones PostgreSQL reales. Los helpers invoke,
+  create, fail y retry llaman al servidor del fixture, no al almacén directamente.
+- `test_investigation_migration.py`: conserva trabajos existentes durante una migración;
+  comprueba rechazo transaccional de duplicados activos y reaplicación tras su resolución
+  explícita en datos de prueba. Usa un esquema PostgreSQL aislado y elimina solo ese esquema.

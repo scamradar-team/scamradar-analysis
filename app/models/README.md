@@ -16,3 +16,14 @@ Las sesiones de `app/db` delimitan transacciones. `app/cases` valida antes de
 persistir; cada lectura privada filtra sujeto y recurso, sin privilegio global ADMIN.
 Los valores vacíos predeterminados de columnas nuevas permiten leer/usar modelos
 anteriores; el endpoint nuevo exige oferta y vendedor no vacíos.
+
+## Investigaciones
+
+- `analysis_job.py`: AnalysisJob conserva caso, propietario, clave de creación, hash, estado,
+  intentos y fechas persistidas. `uq_analysis_job_active_case` impide más de un PENDING/RUNNING
+  por caso. Los trabajos históricos con caso nulo se conservan.
+- `analysis_report.py`: AnalysisReport conserva el informe y sus referencias; job_id es único.
+- `investigation_retry.py`: InvestigationRetry registra propietario, clave de reintento y job_id.
+  La unicidad por propietario/clave está separada de las claves de creación. Una repetición
+  devuelve el trabajo actual; usar la clave con otro trabajo genera conflicto.
+- `__init__.py`: registra también InvestigationRetry en la metadata de migraciones y pruebas.

@@ -95,6 +95,9 @@ def test_investigation_retries_are_bounded_and_case_link_is_validated(case_api):
         idempotency_key="bounded-retry", case_id=case.id,
     ))
     for attempt in range(1, job.max_attempts + 1):
+        if attempt > 1:
+            call(case_api, case_api.stub.RetryInvestigationJob,
+                 cases_pb2.RetryInvestigationJobRequest(job_id=job.id, idempotency_key=f"retry-{attempt}"))
         started = call(case_api, case_api.stub.StartInvestigationJob,
                        cases_pb2.InvestigationJobRequest(job_id=job.id))
         assert started.attempt_count == attempt

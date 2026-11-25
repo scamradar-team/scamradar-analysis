@@ -84,6 +84,7 @@ def test_jobs_can_fail_and_cannot_complete_before_running(database):
     failed = store.fail_job(accounts[0].id, job.id, "PROVIDER_UNAVAILABLE")
     assert failed.status == AnalysisJobStatus.FAILED
     assert failed.failure_code == "PROVIDER_UNAVAILABLE"
+    store.retry_job(accounts[0].id, job.id, "retry-3")
     restarted = store.mark_running(accounts[0].id, job.id)
     assert restarted.status == AnalysisJobStatus.RUNNING
     assert restarted.attempt_count == 2 and restarted.failure_code is None

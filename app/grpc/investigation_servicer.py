@@ -1,4 +1,5 @@
 import json
+from datetime import timezone
 
 import grpc
 
@@ -18,6 +19,11 @@ class InvestigationJobMethods:
 
     def GetInvestigationJob(self, request, context):
         return self._job_call(context, lambda store, account: store.get_job(account, request.job_id))
+
+    def RetryInvestigationJob(self, request, context):
+        return self._job_call(context, lambda store, account: store.retry_job(
+            account, request.job_id, request.idempotency_key
+        ))
 
     def StartInvestigationJob(self, request, context):
         return self._job_call(context, lambda store, account: store.mark_running(account, request.job_id))
@@ -71,7 +77,14 @@ def _message(job, report=None):
         id=job.id, status=job.status.value, case_id=job.case_id or "",
         attempt_count=job.attempt_count, max_attempts=job.max_attempts,
         failure_code=job.failure_code or "",
+        created_at=_timestamp(job.created_at), updated_at=_timestamp(job.updated_at),
         request_payload_json=json.dumps(job.request_payload, separators=(",", ":"), ensure_ascii=False),
         result_json=json.dumps(report.result, separators=(",", ":"), ensure_ascii=False) if report else "",
         evidence_references=report.evidence_references if report else [],
     )
+
+
+def _timestamp(value):
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")

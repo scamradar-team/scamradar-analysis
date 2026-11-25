@@ -25,3 +25,16 @@ Las listas repetidas vacías y enums de valor 0 son válidos; el consumidor debe
 deserializar defaults para score=0, LOW y PENDING. offer_url y domain usan presencia
 proto3 optional para distinguir ausencia de cadena vacía; no visitar estos enlaces.
 No se añade listado/historial, reanálisis o publicación de eventos en este contrato.
+
+## Investigación Cases v1
+
+CreateInvestigationJob recibe case_id, idempotency_key y request_payload_json. El caso debe
+pertenecer a la identidad. GetInvestigationJob consulta el trabajo propio.
+RetryInvestigationJob recibe job_id e idempotency_key: acepta FAILED con intentos disponibles,
+lo deja PENDING y persiste la clave atómicamente. Una clave repetida devuelve el mismo trabajo
+con su estado actual incluso si ya completó. Una clave nueva con estado no reintentable se
+rechaza. StartInvestigationJob solo toma PENDING e incrementa attempt_count.
+CompleteInvestigationJob y FailInvestigationJob finalizan un RUNNING. Los mensajes de trabajo
+incluyen created_at y updated_at UTC, leídos de la base; nunca se calculan al consultar.
+ALREADY_EXISTS indica conflicto de clave o caso activo; FAILED_PRECONDITION, transición inválida.
+Actualizar el investigador junto con este contrato: el reintento ya no usa Start sobre FAILED.

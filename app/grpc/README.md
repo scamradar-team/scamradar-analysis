@@ -25,3 +25,8 @@ El BFF debe construir identidad desde JWT verificado, nunca desde argumentos del
 navegador. Compartir la credencial interna equivale a confiar en ese llamante.
 El servidor existente no ofrece TLS: desarrollo aislado; producción requiere
 cifrado del transporte antes de transmitir credenciales o contenido privado.
+
+- `investigation_servicer.py`: InvestigationJobMethods registra creación, consulta, Retry,
+  Start, Complete y Fail con la identidad verificada. `_message(job, report)` serializa
+  informe, intentos y fechas persistidas mediante `_timestamp(value)` en UTC. `_object(value)`
+  valida objetos JSON. Los errores de dominio se traducen a estados gRPC saneados.

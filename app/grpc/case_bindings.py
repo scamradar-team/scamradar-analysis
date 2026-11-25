@@ -14,6 +14,9 @@ _OPERATIONS = {
     "GetInvestigationJob": (
         cases_pb2.InvestigationJobRequest, cases_pb2.InvestigationJob,
     ),
+    "RetryInvestigationJob": (
+        cases_pb2.RetryInvestigationJobRequest, cases_pb2.InvestigationJob,
+    ),
     "StartInvestigationJob": (
         cases_pb2.InvestigationJobRequest, cases_pb2.InvestigationJob,
     ),

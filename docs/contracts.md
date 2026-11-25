@@ -35,27 +35,24 @@ evento en ejecuciones posteriores. Los estados son `PENDING`, `PUBLISHED` y
 puede producir entrega repetida; los consumidores deben deduplicar por `eventId`.
 El outbox no realiza moderación ni envía notificaciones.
 
-## Investigaciones gRPC y alcance
+## Investigaciones gRPC
 
-El BFF hermano sí está disponible, pero `contracts/grpc/cases.proto` reproduce
-un contrato anterior que contiene únicamente `CreateCase`, `GetCase` y
-`GetAnalysis`. Su documentación de investigaciones describe una interfaz REST
-hacia Investigator: recibe `caseId` e `idempotencyKey`, devuelve `attempt`,
-`failureCode` y un informe; no define RPC de persistencia en Cases. El repositorio
-Investigator no está disponible para contrastar ese contrato. No se afirma que
-esta implementación conecte con REST ni que genere informes del servicio externo.
+Cases v1 añade RetryInvestigationJob(job_id, idempotency_key) y fechas created_at/updated_at
+UTC a InvestigationJob. El contrato consumidor del investigador debe actualizarse conjuntamente.
 
-Este servicio conserva sus RPC de investigación actuales y añade campos
-retrocompatibles al descriptor: `case_id`, `attempt_count`, `max_attempts` y
-`failure_code`. Una creación nueva requiere un caso existente propiedad de la
-identidad autenticada. Las filas previas pueden seguir sin caso (`case_id` nulo).
-El contador aumenta al pasar a `RUNNING`; solo se puede reiniciar un trabajo
-`FAILED` si quedan intentos. Un trabajo `COMPLETED` nunca se reinicia ni se
-sobrescribe. Los códigos de fallo aceptados son `PROVIDER_UNAVAILABLE`,
-`TIME_LIMIT_EXCEEDED`, `TOOL_UNAVAILABLE` e `INTERNAL_ERROR`.
+La creación verifica caso y propietario. Solo puede existir un trabajo PENDING/RUNNING por
+caso, protegido con índice parcial único en PostgreSQL y SQLite. Un trabajo terminal permite
+una creación posterior con otra clave. Repetir la clave de creación devuelve el trabajo original.
 
-El campo gRPC `attempt_count` corresponde al `attempt` REST del BFF; su nombre y
-el JSON de solicitud son distintos. La implementación actual no ofrece el
-endpoint REST de Investigator, informe producido por ese servicio ni RPC de
-lectura pública. Esta tarea cubre el vínculo validado, persistencia, estado y
-reintentos en Analysis, no el contrato o despliegue de Investigator/BFF.
+RetryInvestigationJob registra la aceptación por sujeto/operación/clave y pasa FAILED a PENDING
+atómicamente. La clave no puede cambiar de trabajo. Repetirla devuelve el estado actual sin
+reiniciar ni duplicar informes, incluso tras completar o reiniciar procesos. Los reenvíos PENDING
+pueden encolarse de nuevo; solo una ejecución logra StartInvestigationJob. Start ya no acepta
+FAILED directamente. El contador aumenta al tomar PENDING, no al reenviar una solicitud.
+
+La fecha de creación se conserva; updated_at cambia únicamente al persistir una transición.
+El informe solo está presente en COMPLETED; failure_code solo en FAILED. El reintento limpia
+ese código. Se conserva el máximo de intentos existente y los códigos de fallo del contrato.
+
+La migración rechaza datos históricos con varios trabajos activos en el mismo caso, sin
+eliminarlos. Su resolución requiere una decisión explícita antes de reaplicar la migración.

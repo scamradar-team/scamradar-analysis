@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import DateTime, Enum as SQLAlchemyEnum, ForeignKey, JSON, String, UniqueConstraint, func
+from sqlalchemy import Index, text, DateTime, Enum as SQLAlchemyEnum, ForeignKey, JSON, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -18,6 +18,9 @@ class AnalysisJobStatus(str, Enum):
 class AnalysisJob(Base):
     __tablename__ = "analysis_jobs"
     __table_args__ = (
+        Index("uq_analysis_job_active_case", "case_id", unique=True,
+              postgresql_where=text("status IN ('PENDING', 'RUNNING')"),
+              sqlite_where=text("status IN ('PENDING', 'RUNNING')")),
         UniqueConstraint("account_id", "idempotency_key", name="uq_analysis_job_account_idempotency"),
     )
 
