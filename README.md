@@ -129,6 +129,7 @@ están documentados en [docs/outbox.md](docs/outbox.md). La entrega es al menos
 una vez; el consumidor debe deduplicar usando `eventId`.
 
 - [Arquitectura, migraciones, pruebas y contenedor](docs/architecture.md).
+- [Base de datos privada, migraciones y persistencia](docs/database.md).
 
 ## Variables de integración
 
