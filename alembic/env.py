@@ -5,6 +5,7 @@ from sqlalchemy import engine_from_config, pool
 from alembic import context
 
 from app.config import settings
+from scripts.migrate import validate_database_url, wait_for_database
 from app.models.account import Account  # noqa: F401
 from app.models.analysis_job import AnalysisJob  # noqa: F401
 from app.models.analysis_report import AnalysisReport  # noqa: F401
@@ -16,7 +17,10 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-config.set_main_option("sqlalchemy.url", settings.database_url)
+database_url = validate_database_url(settings.database_url)
+if not context.is_offline_mode():
+    wait_for_database(database_url)
+config.set_main_option("sqlalchemy.url", database_url)
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
