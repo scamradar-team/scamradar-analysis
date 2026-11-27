@@ -56,7 +56,7 @@ def case_api(session, engine):
     token = os.getenv("INTERNAL_AUTH_TOKEN", "credencial-exclusiva-de-pruebas")
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=4), interceptors=(InternalAuthInterceptor(token),))
-    add_cases_to_server(CasesServicer(factory, reports, publisher), server)
+    add_cases_to_server(CasesServicer(factory, reports, publisher, token), server)
     port = server.add_insecure_port("127.0.0.1:0")
     server.start()
     channel = grpc.insecure_channel(f"127.0.0.1:{port}")

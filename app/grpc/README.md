@@ -8,10 +8,12 @@ InternalAuthInterceptor valida x-internal-token antes de invocar métodos.
   role USER/ADMIN y authVersion entero 1. Retorna el sujeto o aborta UNAUTHENTICATED.
   Solo puede confiarse en ella tras autenticar al servicio emisor.
 - `case_servicer.py`: `CasesServicer(session_factory)` adapta CreateCase/GetCase/
-  GetAnalysis a CaseService. `_execute(context,operation)` abre/cierra sesión y
+  ListCases/GetAnalysis a CaseService. `_execute(context,operation)` abre/cierra sesión y
   convierte errores sin filtrar excepciones o SQL. `case_message(case)` devuelve
   fechas UTC y conserva presencia de campos opcionales. GetAnalysis distingue
   ausencia legítima de resultado y caso ajeno/inexistente.
+- `ListCases` toma identidad de metadata; page.first omitido usa 20, page.after
+  se valida contra sujeto/token y responde CaseConnection con nodos y PageInfo.
 - `case_bindings.py`: CasesStub(channel) construye clientes unarios usando los
   mensajes generados. `add_cases_to_server(servicer,server)` registra handlers
   con serializadores del descriptor. SERVICE y _OPERATIONS fijan rutas/tipos.

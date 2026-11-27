@@ -12,6 +12,8 @@
 - `test_case_validation.py`: entradas vacías/excesivas, URL inválida, IP/credenciales,
   falta/duplicación de identidad, versión/roles inválidos, token ausente e ID inválido.
   Comprueba normalización IDNA sin acceso a la red externa.
+- `test_case_history.py`: listado privado por gRPC, paginado estable, límites/defaults,
+  aislamiento por sujeto y rechazo de cursores adulterados o ajenos.
 - `test_migration.py`: crea un esquema PostgreSQL temporal aislado y ejecuta
   migraciones con migrate(arguments), usando Alembic real en subproceso. Verifica
   backfill sin perder title/summary, downgrade y reaplicación; elimina solo su esquema.
