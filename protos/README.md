@@ -7,6 +7,7 @@ independiente y versionado scamradar.cases.v1.Cases sin alterar cuentas.
 | --- | --- | --- |
 | CreateCase | offer_text, declared_seller, offer_url opcional | Case persistido |
 | GetCase | case_id | Case propio |
+| ListCases | page.first opcional, page.after opcional | CaseConnection privada por identidad |
 | GetAnalysis | case_id | AnalysisReply: found y analysis cuando existe |
 
 No hay ownerId, userId o rol en las peticiones. Todas requieren x-internal-token
@@ -24,7 +25,10 @@ esa respuesta. Los consumidores deben conservar esta distinción y mapear ausenc
 Las listas repetidas vacías y enums de valor 0 son válidos; el consumidor debe
 deserializar defaults para score=0, LOW y PENDING. offer_url y domain usan presencia
 proto3 optional para distinguir ausencia de cadena vacía; no visitar estos enlaces.
-No se añade listado/historial, reanálisis o publicación de eventos en este contrato.
+ListCases usa first 20 por defecto si se omite, permite 1..100 y ordena created_at/id
+descendente. after es opaco, HMAC con la credencial interna ya existente y ligado al
+hash del sujeto; no agrega propietario a la petición. Cursores inválidos, alterados,
+o de otro sujeto producen INVALID_ARGUMENT. No añade secreto dedicado.
 
 ## Investigación Cases v1
 

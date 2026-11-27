@@ -11,5 +11,11 @@ Regeneración dentro de una imagen con requirements.txt instalado:
   --grpc_python_out=app/grpc/generated protos/reports.proto
 ```
 
-Los archivos de cuentas y casos no se modifican. El código generado se excluye
+Regenerar casos tras editar protos/cases.proto con:
+
+```bash
+.venv/bin/python -m grpc_tools.protoc -Iprotos --python_out=app/grpc/generated protos/cases.proto
+```
+
+Los archivos de cuentas no se modifican. El código generado se excluye
 de cobertura; clientes y validaciones propios sí se prueban.

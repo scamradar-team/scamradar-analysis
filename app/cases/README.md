@@ -18,6 +18,12 @@
   `get(subject_id,case_id)` exige UUID y filtra también por propietario.
   `analysis(subject_id,case_id)` autoriza el caso antes de devolver snapshot o None.
   Las consultas no ejecutan nuevamente el motor. Los fallos revierten la transacción.
+- `cursor.py`: `encode_cursor` y `decode_cursor` generan cursores versionados con
+  integridad HMAC, anclados a created_at/id y al hash del sujeto. Depende del token
+  interno ya configurado y no guarda estado del paginado.
+- `service.py`: `list_cases(subject_id,first,after,secret)` limita 1..100, consulta
+  únicamente casos del sujeto y usa seek estable descendente; retorna nodos, cursor
+  final y si existe página siguiente.
 
 ## Puntuación y bandas
 

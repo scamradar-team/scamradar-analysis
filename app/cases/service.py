@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 
 from app.cases.errors import CaseFailure
+from app.cases.cursor import decode_cursor, encode_cursor
 from app.cases.snapshot import build_snapshot
 from app.cases.validation import validate_offer
 from app.events.outbox import process_outbox
@@ -74,3 +75,18 @@ class CaseService:
         self.get(subject_id, case_id)
         result = self.session.scalar(select(CaseAnalysis).where(CaseAnalysis.case_id == case_id))
         return result.snapshot if result else None
+
+    def list_cases(self, subject_id: str, first: int, after: str, secret: str):
+        if type(first) is not int or not 1 <= first <= 100:
+            raise CaseFailure("BAD_USER_INPUT")
+        statement = select(Case).where(Case.account_id == subject_id)
+        if after:
+            created_at, case_id = decode_cursor(after, subject_id, secret)
+            statement = statement.where(tuple_(Case.created_at, Case.id) < tuple_(created_at, case_id))
+        rows = self.session.scalars(
+            statement.order_by(Case.created_at.desc(), Case.id.desc()).limit(first + 1)
+        ).all()
+        has_next = len(rows) > first
+        nodes = rows[:first]
+        end_cursor = encode_cursor(nodes[-1].created_at, nodes[-1].id, subject_id, secret) if nodes else ""
+        return nodes, end_cursor, has_next

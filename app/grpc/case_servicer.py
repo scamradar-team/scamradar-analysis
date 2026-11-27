@@ -1,3 +1,4 @@
+import os
 from datetime import timezone
 
 import grpc
@@ -32,10 +33,11 @@ def case_message(case):
 
 
 class CasesServicer(InvestigationJobMethods):
-    def __init__(self, session_factory, reports_client=None, event_publisher=None):
+    def __init__(self, session_factory, reports_client=None, event_publisher=None, cursor_secret=None):
         self.session_factory = session_factory
         self.reports_client = reports_client
         self.event_publisher = event_publisher
+        self.cursor_secret = cursor_secret if cursor_secret is not None else os.getenv("INTERNAL_AUTH_TOKEN", "")
 
     def _execute(self, context, operation):
         identity = read_case_context(context)
@@ -64,6 +66,20 @@ class CasesServicer(InvestigationJobMethods):
                 service.get(identity["subjectId"], request.case_id)
             )
         )
+
+    def ListCases(self, request, context):
+        def operation(service, identity):
+            page = request.page if request.HasField("page") else None
+            first = 20 if page is None or not page.HasField("first") else page.first
+            after = page.after if page is not None else ""
+            nodes, end_cursor, has_next = service.list_cases(
+                identity["subjectId"], first, after, self.cursor_secret
+            )
+            return cases_pb2.CaseConnection(
+                nodes=[case_message(case) for case in nodes],
+                page_info=cases_pb2.PageInfo(end_cursor=end_cursor, has_next_page=has_next),
+            )
+        return self._execute(context, operation)
 
     def GetAnalysis(self, request, context):
         def operation(service, subject):

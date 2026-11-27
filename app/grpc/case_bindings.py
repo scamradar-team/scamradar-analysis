@@ -7,6 +7,7 @@ SERVICE = "scamradar.cases.v1.Cases"
 _OPERATIONS = {
     "CreateCase": (cases_pb2.CreateCaseRequest, cases_pb2.Case),
     "GetCase": (cases_pb2.CaseRequest, cases_pb2.Case),
+    "ListCases": (cases_pb2.ListCasesRequest, cases_pb2.CaseConnection),
     "GetAnalysis": (cases_pb2.CaseRequest, cases_pb2.AnalysisReply),
     "CreateInvestigationJob": (
         cases_pb2.CreateInvestigationJobRequest, cases_pb2.InvestigationJob,
