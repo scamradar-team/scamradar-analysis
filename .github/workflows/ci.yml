@@ -14,11 +14,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      CI_ENV_FILE: ${{ runner.temp }}/analysis-ci.env
       COMPOSE_PROJECT_NAME: analysis-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Obtener repositorio
         uses: actions/checkout@v4
+      - name: Configurar archivo temporal
+        run: echo "CI_ENV_FILE=$RUNNER_TEMP/analysis-ci.env" >> "$GITHUB_ENV"
       - name: Generar credenciales temporales
         run: |
           python3 - <<'PY'
@@ -46,6 +47,7 @@ jobs:
       - name: Retirar recursos y credenciales temporales
         if: always()
         run: |
+          CI_ENV_FILE="${CI_ENV_FILE:-$RUNNER_TEMP/analysis-ci.env}"
           trap 'rm -f "$CI_ENV_FILE"' EXIT
           if [ -f "$CI_ENV_FILE" ]; then
             docker compose --env-file "$CI_ENV_FILE" -f compose.test.yaml -f compose.ci.yaml --profile smoke down --volumes
