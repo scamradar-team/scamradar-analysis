@@ -1,26 +1,25 @@
-# Migraciones
+# Migraciones de análisis
 
-Cadena: dcd0ef340141 → a813f4021c5e → b6427a1d3e90.
+Cadena única, en orden:
+`dcd0ef340141` → `a813f4021c5e` → `b6427a1d3e90` → `c15f0b37a9d2` →
+`f02a8b7c61de` → `91be30ac5f27` → `3c6f91a2d8e4` → `7d4b2a190e63`.
 
-`b6427a1d3e90_private_case_offers.py`: upgrade() añade campos de oferta y estado,
-índice de propietario y case_analyses (FK única por caso con borrado en cascada).
-Copia summary a offer_text de filas anteriores, sin cambiar title/summary ni
-inventar vendedor, URL o análisis. Esos casos quedan PENDING y sin resultado.
-Los casos nuevos del endpoint se guardan con análisis y estado COMPLETED.
+Cada archivo expone `upgrade()` y `downgrade()`, sin parámetros ni retorno útil;
+Alembic los invoca mediante su revisión anterior, usando la conexión configurada
+en `alembic/env.py`. Las pruebas ejecutan actualización, reversión y reaplicación
+en PostgreSQL descartable. Respaldar datos antes de revertir una base persistente.
 
-downgrade() elimina únicamente los campos y tabla nuevos; conserva los datos
-anteriores. Los resultados/ofertas nuevos se perderían al revertir: realizar
-respaldo antes de usar downgrade fuera del entorno descartable de pruebas.
-Las pruebas comprueban actualización de filas anteriores, reversión y reaplicación.
+| Archivo | Responsabilidad de upgrade / downgrade |
+| --- | --- |
+| `dcd0ef340141_initial_schema.py` | Crea cuentas y casos iniciales; la reversión elimina ese esquema. |
+| `a813f4021c5e_add_user_account_role.py` | Incorpora el rol USER; la reversión convierte USER a ANALYST y restaura el conjunto anterior de roles. |
+| `b6427a1d3e90_private_case_offers.py` | Añade oferta, estado, índice de propietario y análisis único por caso. Copia summary a offer_text sin inventar datos; revierte tabla y columnas nuevas. |
+| `c15f0b37a9d2_mcp_analysis_jobs.py` | Crea trabajos e informes de investigación, estados y claves iniciales; la reversión elimina esos registros y estructuras. |
+| `f02a8b7c61de_account_scoped_analysis_idempotency.py` | Añade hash de solicitud y unicidad de clave por cuenta; sustituye claves globales. Revertir restaura las restricciones anteriores y puede requerir resolver claves repetidas. |
+| `91be30ac5f27_transactional_outbox_investigation.py` | Añade FK de caso, intentos y fallo de trabajos, además del outbox transaccional; revierte esas estructuras. |
+| `3c6f91a2d8e4_outbox_retry_schedule.py` | Añade fecha e índice de próximo reintento; la reversión los elimina. |
+| `7d4b2a190e63_investigation_consistency.py` | Crea índice parcial único de trabajos activos y reintentos por cuenta; rechaza duplicados históricos sin borrarlos. Revertir elimina índice y registro de claves de reintento. |
 
-Las migraciones inicial y USER no se modifican. Alembic usa app.config y metadata
-de app.models; no se requieren cambios en bases de otros servicios.
-
-## Consistencia de investigaciones
-
-`7d4b2a190e63_investigation_consistency.py`: upgrade() crea el índice parcial único de trabajos
-activos y la tabla investigation_retries con claves por cuenta. Antes comprueba duplicados
-históricos: si existen, revierte la migración y exige resolverlos explícitamente; no modifica
-ni elimina trabajos para elegir uno automáticamente. Tras resolverlos, ejecutar de nuevo
-`alembic upgrade head`. downgrade() retira exclusivamente el índice y la tabla de reintentos;
-al revertir se pierde el registro de esas claves. PostgreSQL aplica la migración transaccionalmente.
+Los casos previos a ofertas privadas quedan PENDING sin resultado si carecían de
+análisis. Revertir elimina datos correspondientes a las estructuras retiradas.
+Estas migraciones solo acceden a la base propia de análisis; no modifican otras bases.

@@ -11,21 +11,42 @@ permissions:
 
 jobs:
   test-and-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI_ENV_FILE: ${{ runner.temp }}/analysis-ci.env
+      COMPOSE_PROJECT_NAME: analysis-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - name: Check out repository
+      - name: Obtener repositorio
         uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - name: Install dependencies
-        run: python -m pip install --requirement requirements.txt
-      - name: Run tests with coverage
-        env:
-          TEST_DATABASE_URL: sqlite:///:memory:
-          DATABASE_URL: sqlite:///:memory:
-        run: pytest --cov=app --cov-report=term-missing --cov-fail-under=60
-      - name: Build container image
+      - name: Generar credenciales temporales
+        run: |
+          python3 - <<'PY'
+          import os, secrets
+          from pathlib import Path
+          path = Path(os.environ["CI_ENV_FILE"])
+          path.write_text(
+              f"CASE_TEST_PASSWORD={secrets.token_hex(24)}\n"
+              f"CASE_TEST_INTERNAL_TOKEN={secrets.token_hex(32)}\n"
+              f"CASE_TEST_RABBIT_PASSWORD={secrets.token_hex(24)}\n"
+          )
+          path.chmod(0o600)
+          PY
+      - name: Probar migraciones, contratos y cobertura en PostgreSQL
+        run: >-
+          docker compose --env-file "$CI_ENV_FILE"
+          -f compose.test.yaml -f compose.ci.yaml
+          up --build --abort-on-container-exit --exit-code-from tests
+      - name: Construir imagen de producción
         run: docker build -t scamradar-analysis:ci .
+      - name: Comprobar arranque y petición gRPC real
+        run: |
+          docker compose --env-file "$CI_ENV_FILE" -f compose.test.yaml -f compose.ci.yaml --profile smoke up -d --wait runtime
+          docker compose --env-file "$CI_ENV_FILE" -f compose.test.yaml -f compose.ci.yaml --profile smoke run --rm --no-deps probe
+      - name: Retirar recursos y credenciales temporales
+        if: always()
+        run: |
+          trap 'rm -f "$CI_ENV_FILE"' EXIT
+          if [ -f "$CI_ENV_FILE" ]; then
+            docker compose --env-file "$CI_ENV_FILE" -f compose.test.yaml -f compose.ci.yaml --profile smoke down --volumes
+          fi

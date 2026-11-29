@@ -140,4 +140,13 @@ además de `RABBITMQ_URL`, `TRACKING_EXCHANGE`,
 `POSTGRES_PASSWORD`, `DATABASE_URL`, `INTERNAL_AUTH_TOKEN`,
 `RABBITMQ_DEFAULT_USER` y `RABBITMQ_DEFAULT_PASSWORD`; no se versionan valores
 secretos. Valida el archivo con `docker compose config --quiet`, sin iniciar
-contenedores. Las pruebas usan `.venv/bin/pytest` y SQLite en memoria.
+contenedores. La suite y CI usan PostgreSQL real en Docker. Procedimiento y cobertura en
+[docs/quality.md](docs/quality.md).
+
+
+## Automatización y calidad
+
+El pipeline usa PostgreSQL, aplica migraciones, exige al menos 60 % de cobertura,
+construye la imagen y comprueba su arranque con llamadas gRPC reales. No publica
+imágenes ni despliega automáticamente. Ver [guía de calidad](docs/quality.md) y
+[automatización](.github/workflows/README.md).

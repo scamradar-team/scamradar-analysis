@@ -49,3 +49,9 @@ aplicadas desde cero. Se comprobó además la actualización/reversión de un es
 con datos anteriores y el arranque/reinicio del servidor real con persistencia.
 La prueba en subproceso verifica ese proceso, pero no agrega su ejecución al
 porcentaje de cobertura; no se excluye server.py para elevar la métrica.
+
+
+CI utiliza la misma suite PostgreSQL con compose.ci.yaml; la ejecución SQLite
+parcial no sustituye esta comprobación. Dockerfile y Dockerfile.test comparten
+un digest fijo de Python. El procedimiento, la comprobación runtime y los controles
+negativos de fallos/umbral están en [docs/quality.md](../docs/quality.md).
