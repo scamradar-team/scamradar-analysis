@@ -12,7 +12,7 @@
 
 La cadena única, de más antigua a más reciente, es:
 
-`dcd0ef340141` (esquema inicial) → `a813f4021c5e` (rol de cuenta) → `b6427a1d3e90` (ofertas privadas) → `c15f0b37a9d2` (trabajos de análisis) → `f02a8b7c61de` (idempotencia por cuenta) → `91be30ac5f27` (outbox e investigaciones) → `3c6f91a2d8e4` (reintentos outbox).
+`dcd0ef340141` (esquema inicial) → `a813f4021c5e` (rol de cuenta) → `b6427a1d3e90` (ofertas privadas) → `c15f0b37a9d2` (trabajos de análisis) → `f02a8b7c61de` (idempotencia por cuenta) → `91be30ac5f27` (outbox e investigaciones) → `3c6f91a2d8e4` (reintentos outbox) → `7d4b2a190e63` (consistencia de investigaciones).
 
 Configura `DATABASE_URL` en el entorno y ejecuta desde la raíz:
 
@@ -24,11 +24,10 @@ Para revertir una migración: `.venv/bin/python -m alembic downgrade -1`.
 
 ## Pruebas y contenedor
 
-Las versiones de dependencias están fijadas en `requirements.txt`. Ejecuta pruebas y cobertura con SQLite en memoria:
-
-```bash
-TEST_DATABASE_URL=sqlite:///:memory: DATABASE_URL=sqlite:///:memory: .venv/bin/pytest --cov=app --cov-report=term-missing --cov-fail-under=60
-```
+Las versiones de dependencias están fijadas en requirements.txt; la suite completa
+se ejecuta con PostgreSQL real en Docker, igual que CI. SQLite no valida las
+transacciones, migraciones ni fechas de PostgreSQL y no es la base de CI.
+Comandos y controles de fallo/cobertura: [quality.md](quality.md).
 
 Construye la imagen:
 
