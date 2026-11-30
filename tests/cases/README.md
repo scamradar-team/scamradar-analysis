@@ -14,6 +14,9 @@
   Comprueba normalización IDNA sin acceso a la red externa.
 - `test_case_history.py`: listado privado por gRPC, paginado estable, límites/defaults,
   aislamiento por sujeto y rechazo de cursores adulterados o ajenos.
+- `test_cursor.py`: conversión de fechas naive a UTC sin pérdida de precisión,
+  conservación del instante con offset y rechazo de cursor malformado, secreto o
+  sujeto incorrectos. Usa secretos aleatorios y UUID temporales.
 - `test_migration.py`: crea un esquema PostgreSQL temporal aislado y ejecuta
   migraciones con migrate(arguments), usando Alembic real en subproceso. Verifica
   backfill sin perder title/summary, downgrade y reaplicación; elimina solo su esquema.

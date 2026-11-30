@@ -12,6 +12,7 @@ estas tablas mediante Alembic:
 - `analysis_jobs`: trabajos y claves de idempotencia.
 - `analysis_reports`: resultados e indicios asociados a trabajos.
 - `outbox_events`: eventos pendientes y estado de publicación.
+- `investigation_retries`: claves de reintento por cuenta y trabajo, sin duplicar informes.
 
 El servicio consulta `reports` por su API gRPC; no crea ni modifica sus tablas.
 `tracking` recibe eventos publicados desde outbox y conserva su propio
@@ -58,3 +59,6 @@ sonda de disponibilidad y verifica que el mismo identificador sigue presente.
 No elimines el PVC: el almacenamiento persistente asociado conserva los datos
 al recrearse el pod. Las tablas de `reports` y `tracking` no forman parte de
 esta comprobación.
+
+Resultados del reemplazo real de Pods y conservación de datos de negocio:
+[regresión final](regression-sr-t022.md).

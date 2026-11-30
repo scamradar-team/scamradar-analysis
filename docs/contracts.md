@@ -2,10 +2,9 @@
 
 ## Evento `AnalysisCompleted`
 
-Los repositorios hermanos `../scamradar-tracking` y
-`../scamradar-investigator` no estaban disponibles durante esta revisión; por
-tanto, no se pudo contrastar sus esquemas fuente. El contrato local sigue los
-campos requeridos por esta tarea y usa `schemaVersion: 1`:
+El sobre y payload se contrastaron con los contratos v1 de `scamradar-tracking`
+y el flujo integrado de regresión. La publicación usa `analysis.completed.v1`
+en el exchange `scamradar.events`, con `schemaVersion: 1`:
 
 ```json
 {
@@ -38,7 +37,8 @@ El outbox no realiza moderación ni envía notificaciones.
 ## Investigaciones gRPC
 
 Cases v1 añade RetryInvestigationJob(job_id, idempotency_key) y fechas created_at/updated_at
-UTC a InvestigationJob. El contrato consumidor del investigador debe actualizarse conjuntamente.
+UTC a InvestigationJob. Los descriptores desplegados y las copias consumidoras se revisaron durante el
+cierre descrito en [regression-sr-t022.md](regression-sr-t022.md).
 
 La creación verifica caso y propietario. Solo puede existir un trabajo PENDING/RUNNING por
 caso, protegido con índice parcial único en PostgreSQL y SQLite. Un trabajo terminal permite
