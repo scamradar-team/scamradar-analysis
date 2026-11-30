@@ -3,7 +3,7 @@ import base64
 import hashlib
 import hmac
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID
 
 from app.cases.errors import CaseFailure
@@ -14,6 +14,8 @@ MAX_CURSOR_LENGTH = 512
 def encode_cursor(created_at: datetime, case_id: str, subject_id: str, secret: str) -> str:
     if not secret:
         raise RuntimeError("La credencial interna es necesaria para firmar cursores.")
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
     payload = {
         "v": 1,
         "s": hashlib.sha256(subject_id.encode()).hexdigest(),
