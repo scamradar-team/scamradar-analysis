@@ -150,3 +150,4 @@ El pipeline usa PostgreSQL, aplica migraciones, exige al menos 60 % de cobertura
 construye la imagen y comprueba su arranque con llamadas gRPC reales. No publica
 imágenes ni despliega automáticamente. Ver [guía de calidad](docs/quality.md) y
 [automatización](.github/workflows/README.md).
+- [Cierre de regresión y pipelines (SR-T022)](docs/regression-sr-t022.md)

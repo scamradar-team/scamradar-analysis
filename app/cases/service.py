@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import and_, or_, select
 
 from app.cases.errors import CaseFailure
 from app.cases.cursor import decode_cursor, encode_cursor
@@ -82,7 +82,12 @@ class CaseService:
         statement = select(Case).where(Case.account_id == subject_id)
         if after:
             created_at, case_id = decode_cursor(after, subject_id, secret)
-            statement = statement.where(tuple_(Case.created_at, Case.id) < tuple_(created_at, case_id))
+            statement = statement.where(
+                or_(
+                    Case.created_at < created_at,
+                    and_(Case.created_at == created_at, Case.id < case_id),
+                )
+            )
         rows = self.session.scalars(
             statement.order_by(Case.created_at.desc(), Case.id.desc()).limit(first + 1)
         ).all()
